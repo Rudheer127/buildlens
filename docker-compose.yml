@@ -3,6 +3,7 @@
 services:
   postgres:
     image: postgres:16-alpine
+    shm_size: 256mb   # default 64MB /dev/shm made parallel queries fail under concurrent load
     restart: unless-stopped
     environment:
       POSTGRES_USER: buildlens
