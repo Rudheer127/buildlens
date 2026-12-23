@@ -30,15 +30,20 @@ export function createApp(db: Pool, publish: Publish) {
     const q = typeof req.query.q === "string" ? req.query.q.slice(0, 200) : "";
     const repo = typeof req.query.repo === "string" ? req.query.repo : "";
     const limit = Math.min(Number(req.query.limit) || 50, 200);
+    // Pick the newest matching groups first (failure_groups_last_seen_idx), then count repos for just those
+    // groups (failures_signature_created_at_idx). The old version joined and aggregated every failure row.
     const { rows } = await db.query(
-      `SELECT g.signature, g.category, g.sample, g.first_seen, g.last_seen, g.occurrences,
-              COUNT(DISTINCT b.repo)::int AS repos
+      `SELECT g.signature, g.category, g.sample, g.first_seen, g.last_seen, g.occurrences, r.repos
          FROM failure_groups g
-         JOIN failures f ON f.signature = g.signature
-         JOIN builds b ON b.id = f.build_id
+         CROSS JOIN LATERAL (
+           SELECT COUNT(DISTINCT b.repo)::int AS repos
+             FROM failures f JOIN builds b ON b.id = f.build_id
+            WHERE f.signature = g.signature
+         ) r
         WHERE ($1 = '' OR g.sample ILIKE '%' || $1 || '%')
-          AND ($2 = '' OR b.repo = $2)
-        GROUP BY g.signature
+          AND ($2 = '' OR EXISTS (
+                SELECT 1 FROM failures f JOIN builds b ON b.id = f.build_id
+                 WHERE f.signature = g.signature AND b.repo = $2))
         ORDER BY g.last_seen DESC
         LIMIT $3`,
       [q, repo, limit],
