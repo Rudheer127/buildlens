@@ -1,4 +1,5 @@
-// Integration test against the real PostgreSQL from docker-compose. Skipped when the DB is not reachable.
+// Integration test against the real PostgreSQL from docker-compose. Skipped when the DB is not reachable,
+// unless REQUIRE_DB is set (CI), where an unreachable DB fails the run instead of hiding it.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { pool } from "./db";
@@ -15,6 +16,7 @@ describe("processEvent (PostgreSQL)", () => {
 
   beforeAll(async () => {
     up = await pool.query("SELECT 1").then(() => true, (e) => (console.error("DB unreachable:", e.code ?? e.name, e.errors?.map((x: Error) => x.message) ?? e.message), false));
+    if (!up && process.env.REQUIRE_DB) throw new Error("REQUIRE_DB is set but PostgreSQL is unreachable");
     if (up) await migrate();
   });
   afterAll(async () => {
